@@ -41,6 +41,7 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+// Naseef
 // returns doctors after searching in patient portal
 // http://localhost:3000/api/doctor
 router.get('/', requireLogin, async (req,res) => {
