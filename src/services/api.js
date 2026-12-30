@@ -117,6 +117,9 @@ export async function rateDoctor(values) {
   return await post('/doctors/' + values.doctor_id + '/rate', values) 
 }
 
+export async function getNotifications() { 
+  return await get('/patients/notifications') 
+}
 
 
 // -----------------------------------------Nazeef-------------------------------------------------------------
@@ -125,9 +128,22 @@ export async function getDoctors(search = '') {
   return await get('/doctors?search=' + encodeURIComponent(search))
 }
 
+export async function bookAppointment(values) { 
+  return await post('/appointments', values) 
+}
+
+export async function diagnoseSymptoms(values) {
+  return await post('/patients/symptoms', values)
+}
+
 export async function getDoctorAppointments() { 
   return await get('/doctors/appointments') 
 }
+
+export async function updateSchedule(values) { 
+  return await post('/doctors/schedule', values) 
+}
+
 
 
 // PatientPortal -> SearchDoctor -> GET -> Doctor and Doctor_specialization tables.
@@ -135,7 +151,6 @@ export async function getDoctorAppointments() {
 export async function getDoctorSlots(doctorId, date) {
   return await get('/doctors/' + doctorId + '/slots?date=' + encodeURIComponent(date))
 }
-export async function bookAppointment(values) { return await post('/appointments', values) }
 export async function cancelAppointment(values) { return await post('/appointments/' + values.appointment_id + '/cancel', values) }
 export async function rescheduleAppointment(values) { return await post('/appointments/' + values.appointment_id + '/reschedule', values) }
 export async function updateAppointmentStatus(values) { return await post('/appointments/' + values.appointment_id + '/status', values) }
@@ -143,9 +158,8 @@ export async function updateAppointmentStatus(values) { return await post('/appo
 export async function getPatientAppointments() { return await get('/patients/appointments') }
 
 export async function getFollowUps() { return await get('/patients/followups') }
-export async function getNotifications() { return await get('/patients/notifications') }
 
-// Bossmama
+
 export async function getAdminDoctors() { return await get('/admin/doctors') }
 
 export async function getAdminAppointments() { return await get('/admin/appointments') }
@@ -156,10 +170,7 @@ export async function voteAwareness(values) { return await post('/awareness/' + 
 export async function markAwarenessRead(id) { return await post('/awareness/' + id + '/view', {}) }
 
 export async function getSchedule() { return await get('/doctors/schedule') }
-export async function updateSchedule(values) { return await post('/doctors/schedule', values) }
 
 export async function sendFollowUp(values) { return await post('/doctors/followups', values) }
 
-export async function diagnoseSymptoms(values) {
-  return await post('/patients/symptoms', values)
-}
+

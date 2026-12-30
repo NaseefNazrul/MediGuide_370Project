@@ -425,7 +425,7 @@ function SymptomGuidance({ patient }) {
         <dl className="details" style={{ marginBottom: '1rem' }}>
           <dt>Possible condition</dt>
           <dd style={{ textTransform: 'capitalize' }}>
-            {result.predicted_disease} ({Math.round(result.confidence * 100)}% confidence)
+            {result.predicted_disease}
           </dd>
           <dt>Recommended specialist</dt>
           <dd><strong>{result.recommended_specialization}</strong></dd>

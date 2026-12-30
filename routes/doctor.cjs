@@ -49,10 +49,20 @@ router.get('/', requireLogin, async (req,res) => {
   const search = '%' + String(req.query.search || '').trim() + '%';
   const doctors = await query(
     `SELECT d.doctor_id,d.name,d.availability,d.rating,d.admin_id,h.hospital_name,
-    (SELECT GROUP_CONCAT(s.specialization SEPARATOR ', ') FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id) AS specialization
+    (SELECT GROUP_CONCAT(s.specialization SEPARATOR ', ') 
+    FROM Doctor_specialization s 
+    WHERE s.doctor_id=d.doctor_id) 
+    AS specialization
     FROM Doctor d 
-    JOIN Hospital_admin h ON h.admin_id=d.admin_id
-    WHERE d.name LIKE ? OR EXISTS (SELECT 1 FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id AND s.specialization LIKE ?) ORDER BY d.name`,[search,search]);
+    JOIN Hospital_admin h 
+      ON h.admin_id=d.admin_id
+    WHERE d.name LIKE ? 
+    OR EXISTS (SELECT 1 
+      FROM Doctor_specialization s 
+      WHERE s.doctor_id=d.doctor_id 
+      AND s.specialization LIKE ?) 
+      ORDER BY d.name`,
+      [search,search]);
   res.json(doctors);
 });
 
