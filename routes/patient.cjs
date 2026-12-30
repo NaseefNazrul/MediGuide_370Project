@@ -174,6 +174,41 @@ router.get('/reviews', requireLogin, async (req, res, next) => {
 });
 
 
+// Patient views notifications (appointment status updates + doctor follow-ups)
+// GET /api/patients/notifications
+router.get('/notifications', async (req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT
+         CONCAT('appt-', a.appointment_id) AS id,
+         'Appointment update' AS title,
+         CONCAT(d.name, ' — ', a.date, ' ', a.time, ' — ', a.status) AS message,
+         a.date AS sort_date,
+         a.time AS sort_time,
+         a.appointment_id AS sort_id
+       FROM Appointment a
+       JOIN Doctor d ON d.doctor_id = a.doctor_id
+       WHERE a.patient_id = ?
+       UNION ALL
+       SELECT
+         CONCAT('followup-', f.follow_up_id) AS id,
+         'Follow-up' AS title,
+         CONCAT(f.date, ' — ', f.message) AS message,
+         f.date AS sort_date,
+         '23:59:59' AS sort_time,
+         f.follow_up_id AS sort_id
+       FROM Follow_up f
+       WHERE f.patient_id = ?
+       ORDER BY sort_date DESC, sort_time DESC, sort_id DESC`,
+      [req.user.id, req.user.id]
+    );
+    res.json(rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 // Patient views appointments (shows Pending -> Confirmed -> Completed live)
 // GET /api/patients/appointments
 router.get('/appointments', async (req, res, next) => {
@@ -210,40 +245,7 @@ router.get('/followups', async (req, res, next) => {
   }
 });
 
-// Patient views notifications (appointment status updates + doctor follow-ups)
-// GET /api/patients/notifications
-// GET /api/patients/notifications
-router.get('/notifications', async (req, res, next) => {
-  try {
-    const rows = await query(
-      `SELECT
-         CONCAT('appt-', a.appointment_id) AS id,
-         'Appointment update' AS title,
-         CONCAT(d.name, ' — ', a.date, ' ', a.time, ' — ', a.status) AS message,
-         a.date AS sort_date,
-         a.time AS sort_time,
-         a.appointment_id AS sort_id
-       FROM Appointment a
-       JOIN Doctor d ON d.doctor_id = a.doctor_id
-       WHERE a.patient_id = ?
-       UNION ALL
-       SELECT
-         CONCAT('followup-', f.follow_up_id) AS id,
-         'Follow-up' AS title,
-         CONCAT(f.date, ' — ', f.message) AS message,
-         f.date AS sort_date,
-         '23:59:59' AS sort_time,
-         f.follow_up_id AS sort_id
-       FROM Follow_up f
-       WHERE f.patient_id = ?
-       ORDER BY sort_date DESC, sort_time DESC, sort_id DESC`,
-      [req.user.id, req.user.id]
-    );
-    res.json(rows);
-  } catch (error) {
-    next(error);
-  }
-});
+
 
 
 
