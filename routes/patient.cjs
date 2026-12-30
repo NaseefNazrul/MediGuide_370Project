@@ -98,8 +98,6 @@ router.post('/login', async (req, res, next) => {
 // Checks the eligibility - a patient can only review if they visited the doctor
 // http://localhost:3000/api/patients/reviews
 // GET /api/patients/reviews
-// GET /api/patients/reviews
-// GET /api/patients/reviews
 router.get('/reviews', requireLogin, async (req, res, next) => {
   try {
     const rows = await query(

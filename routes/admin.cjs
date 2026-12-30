@@ -78,8 +78,6 @@ router.post('/login', async (req, res, next) => {
 
 // POST /api/admin/doctors
 // Register a doctor under the admin
-// POST /api/admin/doctors
-// Register a doctor under the admin
 router.post('/doctors', async (req, res, next) => {
   try {
     const adminId = Number(req.user?.id || req.body.admin_id);
@@ -150,6 +148,11 @@ router.post('/doctors', async (req, res, next) => {
     next(error);
   }
 });
+
+
+
+
+
 
 router.use(requireLogin, roleOnly('admin'));
 

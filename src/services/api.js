@@ -38,17 +38,12 @@ async function post(path, values) {
   return data
 }
 
+
+
+// -----------------------------------------KUSHAL-------------------------------------------------------------
+
 // Home -> LoginForm -> this function -> patient.cjs -> Patient table -> App.login.
-export async function loginPatient(credentials) {
-  const data = await post('/patients/login', credentials)
-  token = data.token
-  return data
-}
-export async function registerPatient(values) {
-  const data = await post('/patients', values)
-  token = data.token
-  return data
-}
+
 
 // This is for the admin register
 export async function registerAdmin(values) {
@@ -57,17 +52,43 @@ export async function registerAdmin(values) {
   return data
 }
 
-export async function loginDoctor(credentials) {
-  const data = await post('/doctors/login', credentials)
-  token = data.token
-  return data
-}
-// This is for the admin login
 export async function loginAdmin(credentials) {
   const data = await post('/admin/login', credentials)
   if (data.token) token = data.token
   return data
 }
+
+export async function registerDoctor(values) { 
+  return await post('/admin/doctors', values) 
+}
+
+export async function loginDoctor(credentials) {
+  const data = await post('/doctors/login', credentials)
+  token = data.token
+  return data
+}
+
+export async function publishAwareness(values) { 
+  return await post('/awareness', values) 
+}
+
+export async function getAwareness() { 
+  return await get('/awareness') 
+}
+
+export async function registerPatient(values) {
+  const data = await post('/patients', values)
+  token = data.token
+  return data
+}
+
+export async function loginPatient(credentials) {
+  const data = await post('/patients/login', credentials)
+  token = data.token
+  return data
+}
+
+
 
 // PatientPortal -> SearchDoctor -> GET -> Doctor and Doctor_specialization tables.
 export async function getDoctors(search = '') {
@@ -91,11 +112,11 @@ export async function getNotifications() { return await get('/patients/notificat
 // Bossmams
 export async function getEligibleReviews() { return await get('/patients/reviews') }
 export async function getAdminDoctors() { return await get('/admin/doctors') }
-export async function registerDoctor(values) { return await post('/admin/doctors', values) }
+
 export async function getAdminAppointments() { return await get('/admin/appointments') }
 export async function getAdminPatients() { return await get('/admin/patients') }
-export async function getAwareness() { return await get('/awareness') }
-export async function publishAwareness(values) { return await post('/awareness', values) }
+
+
 export async function voteAwareness(values) { return await post('/awareness/' + values.awareness_id + '/vote', {}) }
 export async function markAwarenessRead(id) { return await post('/awareness/' + id + '/view', {}) }
 export async function getDoctorAppointments() { return await get('/doctors/appointments') }
