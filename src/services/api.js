@@ -89,6 +89,43 @@ export async function loginPatient(credentials) {
 
 // -----------------------------------------Bossmama-------------------------------------------------------------
 
+export async function getDoctorPatients() { 
+  return await get('/doctors/patients') 
+}
+
+export async function sendPrescription(values) { 
+  return await post('/doctors/prescriptions', values) 
+}
+
+export async function sendLabResult(values) { 
+  return await post('/doctors/labs', values) 
+}
+
+export async function getPrescriptions() { 
+  return await get('/patients/prescriptions') 
+}
+
+export async function getLabResults() { 
+  return await get('/patients/labs') 
+}
+
+export async function getEligibleReviews() { 
+  return await get('/patients/reviews') 
+}
+
+export async function rateDoctor(values) { 
+  return await post('/doctors/' + values.doctor_id + '/rate', values) 
+}
+
+
+
+// -----------------------------------------Nazeef-------------------------------------------------------------
+
+export async function getDoctorAppointments() { 
+  return await get('/doctors/appointments') 
+}
+
+
 // PatientPortal -> SearchDoctor -> GET -> Doctor and Doctor_specialization tables.
 export async function getDoctors(search = '') {
   return await get('/doctors?search=' + encodeURIComponent(search))
@@ -100,16 +137,13 @@ export async function bookAppointment(values) { return await post('/appointments
 export async function cancelAppointment(values) { return await post('/appointments/' + values.appointment_id + '/cancel', values) }
 export async function rescheduleAppointment(values) { return await post('/appointments/' + values.appointment_id + '/reschedule', values) }
 export async function updateAppointmentStatus(values) { return await post('/appointments/' + values.appointment_id + '/status', values) }
-export async function rateDoctor(values) { return await post('/doctors/' + values.doctor_id + '/rate', values) }
 // Each list is scoped to the signed-in user on the server; no IDs are trusted from React.
 export async function getPatientAppointments() { return await get('/patients/appointments') }
-export async function getPrescriptions() { return await get('/patients/prescriptions') }
-export async function getLabResults() { return await get('/patients/labs') }
+
 export async function getFollowUps() { return await get('/patients/followups') }
 export async function getNotifications() { return await get('/patients/notifications') }
 
 // Bossmama
-export async function getEligibleReviews() { return await get('/patients/reviews') }
 export async function getAdminDoctors() { return await get('/admin/doctors') }
 
 export async function getAdminAppointments() { return await get('/admin/appointments') }
@@ -118,12 +152,10 @@ export async function getAdminPatients() { return await get('/admin/patients') }
 
 export async function voteAwareness(values) { return await post('/awareness/' + values.awareness_id + '/vote', {}) }
 export async function markAwarenessRead(id) { return await post('/awareness/' + id + '/view', {}) }
-export async function getDoctorAppointments() { return await get('/doctors/appointments') }
-export async function getDoctorPatients() { return await get('/doctors/patients') }
+
 export async function getSchedule() { return await get('/doctors/schedule') }
 export async function updateSchedule(values) { return await post('/doctors/schedule', values) }
-export async function sendPrescription(values) { return await post('/doctors/prescriptions', values) }
-export async function sendLabResult(values) { return await post('/doctors/labs', values) }
+
 export async function sendFollowUp(values) { return await post('/doctors/followups', values) }
 
 export async function diagnoseSymptoms(values) {

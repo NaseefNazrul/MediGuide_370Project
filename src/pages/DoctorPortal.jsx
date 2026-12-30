@@ -215,27 +215,13 @@ function VisitedPatient({ patient, doctorId, onBack }) {
         />
       </ActionForm>
     </Panel>
-    <Panel title="Lab results">
+    <Panel title="Lab Test">
       <ActionForm action={v => api.sendLabResult({...v,...ids})} button="Send lab result">
         <Field label="Test name" name="test_name"/>
         <TextField
-          label="Result and notes"
+          label="Remarks"
           name="result"
           required ={false}
-        />
-      </ActionForm>
-    </Panel>
-    <Panel title="Follow-up notification">
-      <ActionForm action={v => api.sendFollowUp({...v,...ids})} button="Send follow-up">
-        <Field
-          label="Recommended date"
-          name="date"
-          type="date"
-        />
-        <TextField
-          label="Message"
-          name="message"
-          required
         />
       </ActionForm>
     </Panel>

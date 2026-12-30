@@ -3,6 +3,8 @@ const router = express.Router();
 const { query, text, email, fail, transaction } = require('./helpers.cjs');
 const { requireLogin, roleOnly, createSession} = require('./auth.cjs');
 
+
+//---------------------------------KUSHAL-------------------------------------
 // Auth.jsx Registration -> api.registerPatient -> POST /api/patients -> INSERT -> App.login
 router.post('/', async (req, res) => {
   const name = text(req.body.name, 'Name', 100);
@@ -95,6 +97,57 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+
+
+router.use(requireLogin, roleOnly('patient'));
+//---------------------------------Bossmama-------------------------------------
+
+router.get('/prescriptions', async (req, res, next) => {
+  try {
+    const prescriptions = await query(
+      `SELECT p.prescription_id, p.follow_up_date, p.instruction, p.doctor_id, d.name AS doctor_name
+       FROM prescription p
+       JOIN Doctor d ON p.doctor_id = d.doctor_id
+       WHERE p.patient_id = ?
+       ORDER BY p.prescription_id DESC`,
+      [req.user.id]
+    );
+
+    for (const p of prescriptions) {
+      p.medicines = await query(
+        `SELECT medicine_name, dosage
+         FROM prescription_medicines
+         WHERE prescription_id = ?`,
+        [p.prescription_id]
+      );
+    }
+
+    res.json(prescriptions);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// Patient views their lab tests and results
+// GET /api/patients/labs
+router.get('/labs', async (req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT l.test_id, l.test_type, l.result, l.status, l.doctor_id, d.name AS doctor_name
+       FROM lab_test l
+       JOIN Doctor d ON l.doctor_id = d.doctor_id
+       WHERE l.patient_id = ?
+       ORDER BY l.test_id DESC`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 // Checks the eligibility - a patient can only review if they visited the doctor
 // http://localhost:3000/api/patients/reviews
 // GET /api/patients/reviews
@@ -120,7 +173,6 @@ router.get('/reviews', requireLogin, async (req, res, next) => {
   }
 });
 
-router.use(requireLogin, roleOnly('patient'));
 
 // Patient views appointments (shows Pending -> Confirmed -> Completed live)
 // GET /api/patients/appointments
@@ -193,49 +245,9 @@ router.get('/notifications', async (req, res, next) => {
   }
 });
 
-router.get('/prescriptions', async (req, res, next) => {
-  try {
-    const prescriptions = await query(
-      `SELECT p.prescription_id, p.follow_up_date, p.instruction, p.doctor_id, d.name AS doctor_name
-       FROM prescription p
-       JOIN Doctor d ON p.doctor_id = d.doctor_id
-       WHERE p.patient_id = ?
-       ORDER BY p.prescription_id DESC`,
-      [req.user.id]
-    );
 
-    for (const p of prescriptions) {
-      p.medicines = await query(
-        `SELECT medicine_name, dosage
-         FROM prescription_medicines
-         WHERE prescription_id = ?`,
-        [p.prescription_id]
-      );
-    }
 
-    res.json(prescriptions);
-  } catch (error) {
-    next(error);
-  }
-});
 
-// Patient views their lab tests and results
-// GET /api/patients/labs
-router.get('/labs', async (req, res, next) => {
-  try {
-    const rows = await query(
-      `SELECT l.test_id, l.test_type, l.result, l.status, l.doctor_id, d.name AS doctor_name
-       FROM lab_test l
-       JOIN Doctor d ON l.doctor_id = d.doctor_id
-       WHERE l.patient_id = ?
-       ORDER BY l.test_id DESC`,
-      [req.user.id]
-    );
-    res.json(rows);
-  } catch (error) {
-    next(error);
-  }
-});
 
 // POST /api/patients/symptoms
 // Sends symptoms to FastAPI ML model, then returns matching nearby doctors

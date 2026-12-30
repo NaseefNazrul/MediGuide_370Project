@@ -3,7 +3,7 @@ const router = express.Router();
 const { query, text, email, id, date, time, fail, transaction } = require('./helpers.cjs');
 const { requireLogin, roleOnly, createSession} = require('./auth.cjs');
 
-
+//-------------------------------------KUSHAL---------------------------------------
 // Doctor Login 
 router.post('/login', async (req, res, next) => {
   try {
@@ -40,6 +40,176 @@ router.post('/login', async (req, res, next) => {
     next(error);
   }
 });
+
+
+
+// Everything below this line is for logged-in doctors only
+router.use(requireLogin, roleOnly('doctor'));
+//-------------------------------------Bossmama---------------------------------------
+
+
+// View patients who have a Confirmed or Completed appointment with this doctor
+// GET /api/doctors/patients
+router.get('/patients', async (req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT p.patient_id, p.name, MAX(a.date) AS visit_date,
+         (SELECT GROUP_CONCAT(h.medical_condition SEPARATOR '; ')
+          FROM Patient_medical_history h
+          WHERE h.patient_id = p.patient_id) AS medical_history
+       FROM Patient p
+       JOIN Appointment a ON a.patient_id = p.patient_id
+       WHERE a.doctor_id = ? AND a.status IN ('Confirmed', 'Completed')
+       GROUP BY p.patient_id, p.name`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// Helper: verify the patient actually has a Confirmed/Completed visit with this doctor
+async function visited(req) {
+  const patientId = id(req.body.patient_id);
+  const rows = await query(
+    `SELECT appointment_id 
+    FROM Appointment 
+    WHERE doctor_id = ? AND patient_id = ? AND status IN ('Confirmed', 'Completed') 
+    LIMIT 1`,
+    [req.user.id, patientId]
+  );
+  if (!rows.length) fail('Accept or complete an appointment with this patient first.', 403);
+  return patientId;
+}
+
+
+// POST /api/doctors/prescriptions
+router.post('/prescriptions', async (req, res, next) => {
+  try {
+    const patientId = await visited(req);
+    const instruction = text(req.body.instructions || req.body.instruction, 'Instructions', 2000);
+    const followUpDate = req.body.follow_up_date ? date(req.body.follow_up_date) : null;
+    const medicineName = text(req.body.medicine_name, 'Medicine name', 150);
+    const dosage = text(req.body.dosage, 'Dosage', 100);
+
+    const result = await query(
+      `INSERT INTO prescription (follow_up_date, instruction, patient_id, doctor_id)
+       VALUES (?, ?, ?, ?)`,
+      [followUpDate, instruction, patientId, req.user.id]
+    );
+
+    const prescriptionId = result.insertId;
+
+    await query(
+      `INSERT INTO prescription_medicines (prescription_id, medicine_name, dosage)
+       VALUES (?, ?, ?)`,
+      [prescriptionId, medicineName, dosage]
+    );
+
+    // If a follow-up date was included, also save it to Follow_up
+    if (followUpDate) {
+      await query(
+        `INSERT INTO Follow_up (doctor_id, patient_id, date, message)
+         VALUES (?, ?, ?, ?)`,
+        [
+          req.user.id,
+          patientId,
+          followUpDate,
+          `Prescription follow-up (${medicineName} — ${dosage}): ${instruction}`
+        ]
+      );
+    }
+
+    res.status(201).json({
+      prescription_id: prescriptionId,
+      message: followUpDate
+        ? 'Prescription and follow-up sent to the patient.'
+        : 'Prescription sent to the patient.'
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// Send a lab test order or completed lab result to a visited patient
+// POST /api/doctors/labs
+router.post('/labs', async (req, res, next) => {
+  try {
+    const patientId = await visited(req);
+    const testType = text(req.body.test_name || req.body.test_type, 'Test name', 150);
+    const resultText = req.body.result?.trim() || null;
+    const status = resultText ? 'Completed' : 'Pending';
+
+    const result = await query(
+      `INSERT INTO lab_test (test_type, result, status, doctor_id, patient_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      [testType, resultText, status, req.user.id, patientId]
+    );
+
+    res.status(201).json({ test_id: result.insertId, status, message: 'Lab test sent to the patient.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// post a review
+// POST /api/doctors/:doctorId/rate
+router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
+  try {
+    const doctorId = id(req.params.doctorId);
+    const appointmentId = id(req.body.appointment_id);
+    const score = Number(req.body.rating_score || req.body.rating);
+    if (!score || score < 1 || score > 5) fail('Rating must be 1 to 5.');
+
+    const comment = String(req.body.review_comment || req.body.comment || '').slice(0, 4000);
+
+    // 1. Verify this completed appointment belongs to the patient and doctor
+    const visit = await query(
+      `SELECT appointment_id FROM Appointment
+       WHERE appointment_id = ? AND patient_id = ? AND doctor_id = ? AND status = 'Completed'
+       LIMIT 1`,
+      [appointmentId, req.user.id, doctorId]
+    );
+    if (!visit.length) {
+      fail('You can only review a completed appointment.', 403);
+    }
+
+    // 2. Prevent submitting a second review for the same appointment
+    const existing = await query(
+      'SELECT 1 FROM Doctor_rating WHERE appointment_id = ? LIMIT 1',
+      [appointmentId]
+    );
+    if (existing.length > 0) {
+      fail('You have already submitted a review for this appointment.', 409);
+    }
+
+    // 3. Insert the review linked to this appointment
+    await query(
+      `INSERT INTO Doctor_rating (patient_id, doctor_id, appointment_id, rating_score, review_comment, rating_date)
+       VALUES (?, ?, ?, ?, ?, CURDATE())`,
+      [req.user.id, doctorId, appointmentId, score, comment]
+    );
+
+    // 4. Recalculate and update the doctor's overall rating
+    const rows = await query(
+      `SELECT ROUND(AVG(rating_score), 2) AS rating 
+      FROM Doctor_rating 
+      WHERE doctor_id = ?`,
+      [doctorId]
+    );
+    const updated = rows[0]?.rating || score;
+    await query('UPDATE Doctor SET rating = ? WHERE doctor_id = ?', [updated, doctorId]);
+
+    res.json({ message: 'Thank you for the review.', rating: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
 
 // Naseef
 // returns doctors after searching in patient portal
@@ -127,62 +297,7 @@ router.get('/:doctorId/slots', async (req, res, next) => {
 });
 
 
-// post a review
-// http://localhost:3000/api/doctor/{doctor_id}/rate
-// POST /api/doctors/:doctorId/rate
-// POST /api/doctors/:doctorId/rate
-router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
-  try {
-    const doctorId = id(req.params.doctorId);
-    const appointmentId = id(req.body.appointment_id);
-    const score = Number(req.body.rating_score || req.body.rating);
-    if (!score || score < 1 || score > 5) fail('Rating must be 1 to 5.');
 
-    const comment = String(req.body.review_comment || req.body.comment || '').slice(0, 4000);
-
-    // 1. Verify this completed appointment belongs to the patient and doctor
-    const visit = await query(
-      `SELECT appointment_id FROM Appointment
-       WHERE appointment_id = ? AND patient_id = ? AND doctor_id = ? AND status = 'Completed'
-       LIMIT 1`,
-      [appointmentId, req.user.id, doctorId]
-    );
-    if (!visit.length) {
-      fail('You can only review a completed appointment.', 403);
-    }
-
-    // 2. Prevent submitting a second review for the same appointment
-    const existing = await query(
-      'SELECT 1 FROM Doctor_rating WHERE appointment_id = ? LIMIT 1',
-      [appointmentId]
-    );
-    if (existing.length > 0) {
-      fail('You have already submitted a review for this appointment.', 409);
-    }
-
-    // 3. Insert the review linked to this appointment
-    await query(
-      `INSERT INTO Doctor_rating (patient_id, doctor_id, appointment_id, rating_score, review_comment, rating_date)
-       VALUES (?, ?, ?, ?, ?, CURDATE())`,
-      [req.user.id, doctorId, appointmentId, score, comment]
-    );
-
-    // 4. Recalculate and update the doctor's overall rating
-    const rows = await query(
-      'SELECT ROUND(AVG(rating_score), 2) AS rating FROM Doctor_rating WHERE doctor_id = ?',
-      [doctorId]
-    );
-    const updated = rows[0]?.rating || score;
-    await query('UPDATE Doctor SET rating = ? WHERE doctor_id = ?', [updated, doctorId]);
-
-    res.json({ message: 'Thank you for the review.', rating: updated });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Everything below this line is for logged-in doctors only
-router.use(requireLogin, roleOnly('doctor'));
 
 // View all appointments booked with this doctor
 // GET /api/doctors/appointments
@@ -193,7 +308,8 @@ router.get('/appointments', async (req, res, next) => {
        FROM Appointment a
        JOIN Patient p ON a.patient_id = p.patient_id
        WHERE a.doctor_id = ?
-       ORDER BY a.date DESC, a.time DESC`,
+         AND a.status IN ('Pending', 'Confirmed')
+       ORDER BY (a.status = 'Pending') DESC, a.date ASC, a.time ASC`,
       [req.user.id]
     );
     res.json(rows);
@@ -202,37 +318,9 @@ router.get('/appointments', async (req, res, next) => {
   }
 });
 
-// View patients who have a Confirmed or Completed appointment with this doctor
-// GET /api/doctors/patients
-router.get('/patients', async (req, res, next) => {
-  try {
-    const rows = await query(
-      `SELECT p.patient_id, p.name, MAX(a.date) AS visit_date,
-         (SELECT GROUP_CONCAT(h.medical_condition SEPARATOR '; ')
-          FROM Patient_medical_history h
-          WHERE h.patient_id = p.patient_id) AS medical_history
-       FROM Patient p
-       JOIN Appointment a ON a.patient_id = p.patient_id
-       WHERE a.doctor_id = ? AND a.status IN ('Confirmed', 'Completed')
-       GROUP BY p.patient_id, p.name`,
-      [req.user.id]
-    );
-    res.json(rows);
-  } catch (error) {
-    next(error);
-  }
-});
 
-// Helper: verify the patient actually has a Confirmed/Completed visit with this doctor
-async function visited(req) {
-  const patientId = id(req.body.patient_id);
-  const rows = await query(
-    "SELECT appointment_id FROM Appointment WHERE doctor_id = ? AND patient_id = ? AND status IN ('Confirmed', 'Completed') LIMIT 1",
-    [req.user.id, patientId]
-  );
-  if (!rows.length) fail('Accept or complete an appointment with this patient first.', 403);
-  return patientId;
-}
+
+
 
 // Send an in-app follow-up message to a patient (shows in Patient's Follow-up & Notifications tabs)
 // POST /api/doctors/followups
@@ -371,74 +459,9 @@ router.post('/schedule', async (req, res, next) => {
   }
 });
 
-// POST /api/doctors/prescriptions
-router.post('/prescriptions', async (req, res, next) => {
-  try {
-    const patientId = await visited(req);
-    const instruction = text(req.body.instructions || req.body.instruction, 'Instructions', 2000);
-    const followUpDate = req.body.follow_up_date ? date(req.body.follow_up_date) : null;
-    const medicineName = text(req.body.medicine_name, 'Medicine name', 150);
-    const dosage = text(req.body.dosage, 'Dosage', 100);
 
-    const result = await query(
-      `INSERT INTO prescription (follow_up_date, instruction, patient_id, doctor_id)
-       VALUES (?, ?, ?, ?)`,
-      [followUpDate, instruction, patientId, req.user.id]
-    );
 
-    const prescriptionId = result.insertId;
 
-    await query(
-      `INSERT INTO prescription_medicines (prescription_id, medicine_name, dosage)
-       VALUES (?, ?, ?)`,
-      [prescriptionId, medicineName, dosage]
-    );
-
-    // If a follow-up date was included, also save it to Follow_up
-    if (followUpDate) {
-      await query(
-        `INSERT INTO Follow_up (doctor_id, patient_id, date, message)
-         VALUES (?, ?, ?, ?)`,
-        [
-          req.user.id,
-          patientId,
-          followUpDate,
-          `Prescription follow-up (${medicineName} — ${dosage}): ${instruction}`
-        ]
-      );
-    }
-
-    res.status(201).json({
-      prescription_id: prescriptionId,
-      message: followUpDate
-        ? 'Prescription and follow-up sent to the patient.'
-        : 'Prescription sent to the patient.'
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Send a lab test order or completed lab result to a visited patient
-// POST /api/doctors/labs
-router.post('/labs', async (req, res, next) => {
-  try {
-    const patientId = await visited(req);
-    const testType = text(req.body.test_name || req.body.test_type, 'Test name', 150);
-    const resultText = req.body.result?.trim() || null;
-    const status = resultText ? 'Completed' : 'Pending';
-
-    const result = await query(
-      `INSERT INTO lab_test (test_type, result, status, doctor_id, patient_id)
-       VALUES (?, ?, ?, ?, ?)`,
-      [testType, resultText, status, req.user.id, patientId]
-    );
-
-    res.status(201).json({ test_id: result.insertId, status, message: 'Lab test sent to the patient.' });
-  } catch (error) {
-    next(error);
-  }
-});
 
 
 module.exports=router;
