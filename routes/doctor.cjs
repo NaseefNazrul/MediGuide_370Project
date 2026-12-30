@@ -42,12 +42,77 @@ router.post('/login', async (req, res, next) => {
 });
 
 
+// Naseef
+// returns doctors after searching in patient portal
+// http://localhost:3000/api/doctor
+router.get('/', requireLogin, async (req,res) => {
+  const search = '%' + String(req.query.search || '').trim() + '%';
+  const doctors = await query(
+    `SELECT d.doctor_id,d.name,d.availability,d.rating,d.admin_id,h.hospital_name,
+    (SELECT GROUP_CONCAT(s.specialization SEPARATOR ', ') FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id) AS specialization
+    FROM Doctor d 
+    JOIN Hospital_admin h ON h.admin_id=d.admin_id
+    WHERE d.name LIKE ? OR EXISTS (SELECT 1 FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id AND s.specialization LIKE ?) ORDER BY d.name`,[search,search]);
+  res.json(doctors);
+});
 
-// Everything below this line is for logged-in doctors only
-router.use(requireLogin, roleOnly('doctor'));
 //-------------------------------------Bossmama---------------------------------------
+// post a review
+// POST /api/doctors/:doctorId/rate
+router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
+  try {
+    const doctorId = id(req.params.doctorId);
+    const appointmentId = id(req.body.appointment_id);
+    const score = Number(req.body.rating_score || req.body.rating);
+    if (!score || score < 1 || score > 5) fail('Rating must be 1 to 5.');
+
+    const comment = String(req.body.review_comment || req.body.comment || '').slice(0, 4000);
+
+    // 1. Verify this completed appointment belongs to the patient and doctor
+    const visit = await query(
+      `SELECT appointment_id FROM Appointment
+       WHERE appointment_id = ? AND patient_id = ? AND doctor_id = ? AND status = 'Completed'
+       LIMIT 1`,
+      [appointmentId, req.user.id, doctorId]
+    );
+    if (!visit.length) {
+      fail('You can only review a completed appointment.', 403);
+    }
+
+    // 2. Prevent submitting a second review for the same appointment
+    const existing = await query(
+      'SELECT 1 FROM Doctor_rating WHERE appointment_id = ? LIMIT 1',
+      [appointmentId]
+    );
+    if (existing.length > 0) {
+      fail('You have already submitted a review for this appointment.', 409);
+    }
+
+    // 3. Insert the review linked to this appointment
+    await query(
+      `INSERT INTO Doctor_rating (patient_id, doctor_id, appointment_id, rating_score, review_comment, rating_date)
+       VALUES (?, ?, ?, ?, ?, CURDATE())`,
+      [req.user.id, doctorId, appointmentId, score, comment]
+    );
+
+    // 4. Recalculate and update the doctor's overall rating
+    const rows = await query(
+      `SELECT ROUND(AVG(rating_score), 2) AS rating 
+      FROM Doctor_rating 
+      WHERE doctor_id = ?`,
+      [doctorId]
+    );
+    const updated = rows[0]?.rating || score;
+    await query('UPDATE Doctor SET rating = ? WHERE doctor_id = ?', [updated, doctorId]);
+
+    res.json({ message: 'Thank you for the review.', rating: updated });
+  } catch (error) {
+    next(error);
+  }
+});
 
 
+router.use(requireLogin, roleOnly('doctor'));
 // View patients who have a Confirmed or Completed appointment with this doctor
 // GET /api/doctors/patients
 router.get('/patients', async (req, res, next) => {
@@ -156,74 +221,6 @@ router.post('/labs', async (req, res, next) => {
 });
 
 
-// post a review
-// POST /api/doctors/:doctorId/rate
-router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
-  try {
-    const doctorId = id(req.params.doctorId);
-    const appointmentId = id(req.body.appointment_id);
-    const score = Number(req.body.rating_score || req.body.rating);
-    if (!score || score < 1 || score > 5) fail('Rating must be 1 to 5.');
-
-    const comment = String(req.body.review_comment || req.body.comment || '').slice(0, 4000);
-
-    // 1. Verify this completed appointment belongs to the patient and doctor
-    const visit = await query(
-      `SELECT appointment_id FROM Appointment
-       WHERE appointment_id = ? AND patient_id = ? AND doctor_id = ? AND status = 'Completed'
-       LIMIT 1`,
-      [appointmentId, req.user.id, doctorId]
-    );
-    if (!visit.length) {
-      fail('You can only review a completed appointment.', 403);
-    }
-
-    // 2. Prevent submitting a second review for the same appointment
-    const existing = await query(
-      'SELECT 1 FROM Doctor_rating WHERE appointment_id = ? LIMIT 1',
-      [appointmentId]
-    );
-    if (existing.length > 0) {
-      fail('You have already submitted a review for this appointment.', 409);
-    }
-
-    // 3. Insert the review linked to this appointment
-    await query(
-      `INSERT INTO Doctor_rating (patient_id, doctor_id, appointment_id, rating_score, review_comment, rating_date)
-       VALUES (?, ?, ?, ?, ?, CURDATE())`,
-      [req.user.id, doctorId, appointmentId, score, comment]
-    );
-
-    // 4. Recalculate and update the doctor's overall rating
-    const rows = await query(
-      `SELECT ROUND(AVG(rating_score), 2) AS rating 
-      FROM Doctor_rating 
-      WHERE doctor_id = ?`,
-      [doctorId]
-    );
-    const updated = rows[0]?.rating || score;
-    await query('UPDATE Doctor SET rating = ? WHERE doctor_id = ?', [updated, doctorId]);
-
-    res.json({ message: 'Thank you for the review.', rating: updated });
-  } catch (error) {
-    next(error);
-  }
-});
-
-
-// Naseef
-// returns doctors after searching in patient portal
-// http://localhost:3000/api/doctor
-router.get('/', requireLogin, async (req,res) => {
-  const search = '%' + String(req.query.search || '').trim() + '%';
-  const doctors = await query(
-    `SELECT d.doctor_id,d.name,d.availability,d.rating,d.admin_id,h.hospital_name,
-    (SELECT GROUP_CONCAT(s.specialization SEPARATOR ', ') FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id) AS specialization
-    FROM Doctor d 
-    JOIN Hospital_admin h ON h.admin_id=d.admin_id
-    WHERE d.name LIKE ? OR EXISTS (SELECT 1 FROM Doctor_specialization s WHERE s.doctor_id=d.doctor_id AND s.specialization LIKE ?) ORDER BY d.name`,[search,search]);
-  res.json(doctors);
-});
 
 // get doctor slots
 // http://localhost:3000/api/doctor/{doctor_id}/slots

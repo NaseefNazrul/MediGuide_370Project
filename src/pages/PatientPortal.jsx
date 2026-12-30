@@ -332,8 +332,10 @@ function SymptomGuidance({ patient }) {
   }
 
   if (selectedDoctor) {
-    return <>
-      <Back onClick={() => setSelectedDoctor(null)}>Back to recommendations</Back>
+    return <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <div>
+        <Back onClick={() => setSelectedDoctor(null)}>Back to recommendations</Back>
+      </div>
       <PageHeading
         eyebrow="Recommended doctor"
         title={selectedDoctor.name}
@@ -354,13 +356,28 @@ function SymptomGuidance({ patient }) {
       <Panel title="Book an appointment" description="Choose a preferred date and time.">
         <BookingForm patient={patient} doctor={selectedDoctor}/>
       </Panel>
-    </>
+    </div>
   }
 
-  return <>
-    <Panel title="Describe your symptoms" description="Enter how you are feeling to find matching specialists near your location.">
-      <form onSubmit={handleSubmit}>
-        <label className="field">
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+    <Panel
+      title="Describe your symptoms"
+      description="Enter how you are feeling to find matching specialists near your location."
+    >
+      <form
+        className="symptom-form"
+        onSubmit={handleSubmit}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.25rem',
+          marginTop: '1.25rem'
+        }}
+      >
+        <label
+          className="field"
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+        >
           <span>Your symptoms</span>
           <textarea
             name="symptoms"
@@ -369,8 +386,15 @@ function SymptomGuidance({ patient }) {
             value={symptoms}
             onChange={e => setSymptoms(e.target.value)}
             placeholder="Example: I have stomach pain and a burning sensation after eating."
+            style={{
+              padding: '0.75rem 0.9rem',
+              lineHeight: '1.5',
+              minHeight: '110px',
+              resize: 'vertical'
+            }}
           />
         </label>
+
         <Field
           label="Your location"
           name="location"
@@ -379,16 +403,26 @@ function SymptomGuidance({ patient }) {
           onChange={e => setLocation(e.target.value)}
           placeholder="e.g. Bashundhara R/A, Dhaka"
         />
-        <button className="primary" disabled={loading}>
+
+        <button
+          className="primary"
+          disabled={loading}
+          style={{ alignSelf: 'flex-start', marginTop: '0.25rem' }}
+        >
           {loading ? 'Analyzing symptoms…' : 'Find recommended doctors →'}
         </button>
       </form>
-      {error && <Notice error>{error}</Notice>}
+
+      {error && (
+        <div style={{ marginTop: '1rem' }}>
+          <Notice error>{error}</Notice>
+        </div>
+      )}
     </Panel>
 
     {result && <>
       <Panel title="Symptom analysis">
-        <dl className="details">
+        <dl className="details" style={{ marginBottom: '1rem' }}>
           <dt>Possible condition</dt>
           <dd style={{ textTransform: 'capitalize' }}>
             {result.predicted_disease} ({Math.round(result.confidence * 100)}% confidence)
@@ -424,7 +458,7 @@ function SymptomGuidance({ patient }) {
         </div>
       )}
     </>}
-  </>
+  </div>
 }
 function BookingForm({ patient, doctor }) {
   const [date, setDate] = useState('')
