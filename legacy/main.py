@@ -29,6 +29,4 @@ def diagnose_symptoms(payload: SymptomRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    # Next step: query your DB using result["recommended_specialization"]
-    # and result["predicted_disease"]
     return result
