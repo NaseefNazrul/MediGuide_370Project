@@ -18,6 +18,7 @@ export default function PatientPortal({ patient }) {
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision(n => n + 1)
   const [reviewedDoctors, setReviewedDoctors] = useState([])
+  const [reviewedAppointments, setReviewedAppointments] = useState([])
 
   let content
   // Workspace navigation calls setTab; React renders the matching page below.
@@ -122,6 +123,7 @@ export default function PatientPortal({ patient }) {
       description="Rate doctors after a completed appointment."
     />
     <Records
+      key="reviews"
       title="Eligible visits"
       load={eligibleReviews}
       render={r => <RecordCard
@@ -129,14 +131,20 @@ export default function PatientPortal({ patient }) {
         title={r.doctor_name || 'Doctor'}
         detail={r.date}
       >
-        {reviewedDoctors.includes(r.doctor_id) ? (
+        {reviewedAppointments.includes(r.appointment_id) ? (
           <Notice>Thank you for the review.</Notice>
         ) : (
           <ActionForm
             action={api.rateDoctor}
-            transform={v => ({doctor_id:r.doctor_id,patient_id:patientId,rating_score:Number(v.rating_score),review_comment:v.review_comment || null})}
+            transform={v => ({
+              appointment_id: r.appointment_id,
+              doctor_id: r.doctor_id,
+              patient_id: patientId,
+              rating_score: Number(v.rating_score),
+              review_comment: v.review_comment || null
+            })}
             button="Submit review"
-            onSuccess={() => setReviewedDoctors(prev => [...prev, r.doctor_id])}
+            onSuccess={() => setReviewedAppointments(prev => [...prev, r.appointment_id])}
           >
             <label className="field">
               <span>Rating</span>

@@ -130,31 +130,44 @@ router.get('/:doctorId/slots', async (req, res, next) => {
 // post a review
 // http://localhost:3000/api/doctor/{doctor_id}/rate
 // POST /api/doctors/:doctorId/rate
+// POST /api/doctors/:doctorId/rate
 router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
   try {
     const doctorId = id(req.params.doctorId);
+    const appointmentId = id(req.body.appointment_id);
     const score = Number(req.body.rating_score || req.body.rating);
     if (!score || score < 1 || score > 5) fail('Rating must be 1 to 5.');
 
     const comment = String(req.body.review_comment || req.body.comment || '').slice(0, 4000);
 
-    // 1. Prevent submitting a second review
-    const existing = await query(
-      'SELECT 1 FROM Doctor_rating WHERE patient_id = ? AND doctor_id = ? LIMIT 1',
-      [req.user.id, doctorId]
+    // 1. Verify this completed appointment belongs to the patient and doctor
+    const visit = await query(
+      `SELECT appointment_id FROM Appointment
+       WHERE appointment_id = ? AND patient_id = ? AND doctor_id = ? AND status = 'Completed'
+       LIMIT 1`,
+      [appointmentId, req.user.id, doctorId]
     );
-    if (existing.length > 0) {
-      fail('You have already submitted a review for this doctor.', 409);
+    if (!visit.length) {
+      fail('You can only review a completed appointment.', 403);
     }
 
-    // 2. Insert the review
+    // 2. Prevent submitting a second review for the same appointment
+    const existing = await query(
+      'SELECT 1 FROM Doctor_rating WHERE appointment_id = ? LIMIT 1',
+      [appointmentId]
+    );
+    if (existing.length > 0) {
+      fail('You have already submitted a review for this appointment.', 409);
+    }
+
+    // 3. Insert the review linked to this appointment
     await query(
-      `INSERT INTO Doctor_rating (patient_id, doctor_id, rating_score, review_comment, rating_date)
-       VALUES (?, ?, ?, ?, CURDATE())`,
-      [req.user.id, doctorId, score, comment]
+      `INSERT INTO Doctor_rating (patient_id, doctor_id, appointment_id, rating_score, review_comment, rating_date)
+       VALUES (?, ?, ?, ?, ?, CURDATE())`,
+      [req.user.id, doctorId, appointmentId, score, comment]
     );
 
-    // 3. Recalculate and update the doctor's overall rating
+    // 4. Recalculate and update the doctor's overall rating
     const rows = await query(
       'SELECT ROUND(AVG(rating_score), 2) AS rating FROM Doctor_rating WHERE doctor_id = ?',
       [doctorId]

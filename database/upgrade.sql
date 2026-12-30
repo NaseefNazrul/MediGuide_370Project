@@ -27,3 +27,12 @@ CREATE TABLE IF NOT EXISTS Follow_up (
   FOREIGN KEY(doctor_id) REFERENCES Doctor(doctor_id) ON DELETE CASCADE,
   FOREIGN KEY(patient_id) REFERENCES Patient(patient_id) ON DELETE CASCADE
 );
+
+
+ALTER TABLE Doctor_rating
+  ADD INDEX idx_doctor_rating_patient (patient_id),
+  DROP PRIMARY KEY,
+  ADD COLUMN rating_id INT AUTO_INCREMENT PRIMARY KEY FIRST,
+  ADD COLUMN appointment_id INT NULL UNIQUE AFTER doctor_id,
+  ADD CONSTRAINT fk_rating_appointment
+    FOREIGN KEY (appointment_id) REFERENCES Appointment(appointment_id) ON DELETE CASCADE;

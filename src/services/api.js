@@ -42,9 +42,6 @@ async function post(path, values) {
 
 // -----------------------------------------KUSHAL-------------------------------------------------------------
 
-// Home -> LoginForm -> this function -> patient.cjs -> Patient table -> App.login.
-
-
 // This is for the admin register
 export async function registerAdmin(values) {
   const data = await post('/admin', values)
@@ -90,6 +87,8 @@ export async function loginPatient(credentials) {
 
 
 
+// -----------------------------------------Bossmama-------------------------------------------------------------
+
 // PatientPortal -> SearchDoctor -> GET -> Doctor and Doctor_specialization tables.
 export async function getDoctors(search = '') {
   return await get('/doctors?search=' + encodeURIComponent(search))
@@ -109,7 +108,7 @@ export async function getLabResults() { return await get('/patients/labs') }
 export async function getFollowUps() { return await get('/patients/followups') }
 export async function getNotifications() { return await get('/patients/notifications') }
 
-// Bossmams
+// Bossmama
 export async function getEligibleReviews() { return await get('/patients/reviews') }
 export async function getAdminDoctors() { return await get('/admin/doctors') }
 

@@ -109,8 +109,7 @@ router.get('/reviews', requireLogin, async (req, res, next) => {
          AND NOT EXISTS (
            SELECT 1
            FROM Doctor_rating dr
-           WHERE dr.patient_id = a.patient_id
-             AND dr.doctor_id = a.doctor_id
+           WHERE dr.appointment_id = a.appointment_id
          )
        ORDER BY a.date DESC`,
       [req.user.id]
