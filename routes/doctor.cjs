@@ -112,6 +112,79 @@ router.post('/:doctorId/rate', requireLogin, async (req, res, next) => {
 });
 
 
+// Naseef 
+// get doctor slots
+// http://localhost:3000/api/doctor/{doctor_id}/slots
+router.get('/:doctorId/slots', async (req, res, next) => {
+  try {
+    const doctorId = id(req.params.doctorId);
+    const day = date(req.query.date); // "YYYY-MM-DD"
+
+    const schedules = await query(
+      `SELECT start_time, end_time, slot_type
+       FROM Doctor_schedule
+       WHERE doctor_id = ? AND date = ?
+       ORDER BY start_time ASC`,
+      [doctorId, day]
+    );
+    if (!schedules.length) return res.json([]);
+
+    const toMinutes = t => {
+      const [h, m] = String(t).split(':').map(Number);
+      return h * 60 + m;
+    };
+    const toTime = mins => {
+      const h = String(Math.floor(mins / 60)).padStart(2, '0');
+      const m = String(mins % 60).padStart(2, '0');
+      return `${h}:${m}:00`;
+    };
+
+    // 1. Build 30-minute slots from 'available' rows
+    const openSlots = new Set();
+    for (const row of schedules) {
+      if (row.slot_type !== 'available') continue;
+      const start = toMinutes(row.start_time);
+      const end = toMinutes(row.end_time);
+      for (let m = start; m + 30 <= end; m += 30) {
+        openSlots.add(m);
+      }
+    }
+
+    // 2. Subtract any 'break' rows on that same date
+    for (const row of schedules) {
+      if (row.slot_type !== 'break') continue;
+      const breakStart = toMinutes(row.start_time);
+      const breakEnd = toMinutes(row.end_time);
+      for (const m of [...openSlots]) {
+        if (m < breakEnd && m + 30 > breakStart) {
+          openSlots.delete(m);
+        }
+      }
+    }
+
+    if (!openSlots.size) return res.json([]);
+
+    // 3. Remove already-booked (non-Cancelled) slots
+    const booked = await query(
+      `SELECT time
+       FROM Appointment
+       WHERE doctor_id = ? AND date = ? AND status <> 'Cancelled'`,
+      [doctorId, day]
+    );
+    const bookedTimes = new Set(booked.map(b => String(b.time).slice(0, 8)));
+
+    const result = [...openSlots]
+      .sort((a, b) => a - b)
+      .map(toTime)
+      .filter(t => !bookedTimes.has(t));
+
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 router.use(requireLogin, roleOnly('doctor'));
 // View patients who have a Confirmed or Completed appointment with this doctor
 // GET /api/doctors/patients
@@ -221,81 +294,6 @@ router.post('/labs', async (req, res, next) => {
 });
 
 
-
-// get doctor slots
-// http://localhost:3000/api/doctor/{doctor_id}/slots
-router.get('/:doctorId/slots', async (req, res, next) => {
-  try {
-    const doctorId = id(req.params.doctorId);
-    const day = date(req.query.date); // "YYYY-MM-DD"
-
-    const schedules = await query(
-      `SELECT start_time, end_time, slot_type
-       FROM Doctor_schedule
-       WHERE doctor_id = ? AND date = ?
-       ORDER BY start_time ASC`,
-      [doctorId, day]
-    );
-    if (!schedules.length) return res.json([]);
-
-    const toMinutes = t => {
-      const [h, m] = String(t).split(':').map(Number);
-      return h * 60 + m;
-    };
-    const toTime = mins => {
-      const h = String(Math.floor(mins / 60)).padStart(2, '0');
-      const m = String(mins % 60).padStart(2, '0');
-      return `${h}:${m}:00`;
-    };
-
-    // 1. Build 30-minute slots from 'available' rows
-    const openSlots = new Set();
-    for (const row of schedules) {
-      if (row.slot_type !== 'available') continue;
-      const start = toMinutes(row.start_time);
-      const end = toMinutes(row.end_time);
-      for (let m = start; m + 30 <= end; m += 30) {
-        openSlots.add(m);
-      }
-    }
-
-    // 2. Subtract any 'break' rows on that same date
-    for (const row of schedules) {
-      if (row.slot_type !== 'break') continue;
-      const breakStart = toMinutes(row.start_time);
-      const breakEnd = toMinutes(row.end_time);
-      for (const m of [...openSlots]) {
-        if (m < breakEnd && m + 30 > breakStart) {
-          openSlots.delete(m);
-        }
-      }
-    }
-
-    if (!openSlots.size) return res.json([]);
-
-    // 3. Remove already-booked (non-Cancelled) slots
-    const booked = await query(
-      `SELECT time
-       FROM Appointment
-       WHERE doctor_id = ? AND date = ? AND status <> 'Cancelled'`,
-      [doctorId, day]
-    );
-    const bookedTimes = new Set(booked.map(b => String(b.time).slice(0, 8)));
-
-    const result = [...openSlots]
-      .sort((a, b) => a - b)
-      .map(toTime)
-      .filter(t => !bookedTimes.has(t));
-
-    res.json(result);
-  } catch (error) {
-    next(error);
-  }
-});
-
-
-
-
 // View all appointments booked with this doctor
 // GET /api/doctors/appointments
 router.get('/appointments', async (req, res, next) => {
@@ -316,23 +314,10 @@ router.get('/appointments', async (req, res, next) => {
 });
 
 
+//-------------------------------------Naseef---------------------------------------
 
 
 
-// Send an in-app follow-up message to a patient (shows in Patient's Follow-up & Notifications tabs)
-// POST /api/doctors/followups
-router.post('/followups', async (req, res, next) => {
-  try {
-    const patientId = await visited(req);
-    await query(
-      'INSERT INTO Follow_up (doctor_id, patient_id, date, message) VALUES (?, ?, ?, ?)',
-      [req.user.id, patientId, date(req.body.date), text(req.body.message, 'Message', 10000)]
-    );
-    res.status(201).json({ message: 'Follow-up sent to the patient.' });
-  } catch (error) {
-    next(error);
-  }
-});
 
 function getDhakaToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
@@ -410,6 +395,7 @@ router.get('/schedule', async (req, res, next) => {
   }
 });
 
+
 // Set/save doctor's schedule slot (supports weekly recurring or single date)
 // POST /api/doctors/schedule
 router.post('/schedule', async (req, res, next) => {
@@ -455,10 +441,5 @@ router.post('/schedule', async (req, res, next) => {
     next(error);
   }
 });
-
-
-
-
-
 
 module.exports=router;

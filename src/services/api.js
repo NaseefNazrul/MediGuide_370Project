@@ -121,15 +121,17 @@ export async function rateDoctor(values) {
 
 // -----------------------------------------Nazeef-------------------------------------------------------------
 
+export async function getDoctors(search = '') {
+  return await get('/doctors?search=' + encodeURIComponent(search))
+}
+
 export async function getDoctorAppointments() { 
   return await get('/doctors/appointments') 
 }
 
 
 // PatientPortal -> SearchDoctor -> GET -> Doctor and Doctor_specialization tables.
-export async function getDoctors(search = '') {
-  return await get('/doctors?search=' + encodeURIComponent(search))
-}
+
 export async function getDoctorSlots(doctorId, date) {
   return await get('/doctors/' + doctorId + '/slots?date=' + encodeURIComponent(date))
 }

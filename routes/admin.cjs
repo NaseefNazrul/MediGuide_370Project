@@ -152,7 +152,7 @@ router.post('/doctors', async (req, res, next) => {
 
 
 
-
+//------------------------------Naseef-----------------------------------------
 
 router.use(requireLogin, roleOnly('admin'));
 
